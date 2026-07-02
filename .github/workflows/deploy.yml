@@ -43,17 +43,24 @@ jobs:
           KEYFILE="$RUNNER_TEMP/swarm_infra_deploy_key"
           printf '%s\n' "$DEPLOY_KEY" > "$KEYFILE"
           chmod 600 "$KEYFILE"
-          SSH="ssh -i $KEYFILE -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
+          # BatchMode: never block on a password/passphrase prompt (fail fast).
+          # ConnectTimeout: a stuck TCP connect errors in 15s instead of hanging.
+          SSH="ssh -i $KEYFILE -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15"
+
+          echo "== connectivity check: $DEPLOY_USER@$DEPLOY_HOST =="
+          $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'echo "connected as $(whoami) on $(hostname)"'
 
           # Sync the repo to the box. --delete enforces repo==server (no drift);
           # no git credentials ever land on the box.
-          rsync -az --delete \
+          echo "== rsync -> /opt/swarm-infra =="
+          rsync -avz --delete --timeout=60 \
             --exclude '.git' --exclude '.idea' \
             -e "$SSH" \
             ./ "$DEPLOY_USER@$DEPLOY_HOST:/opt/swarm-infra/"
 
           # Re-assert host state. install.sh is idempotent and requires root
           # (the deploy user is root). Invoked via bash since it isn't +x.
+          echo "== install.sh =="
           $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'bash /opt/swarm-infra/install.sh'
 
           # Verify: on a healthy box the one-shot heal no-ops, and the timer
