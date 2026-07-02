@@ -1,0 +1,24 @@
+name: Validate and deploy swarm infra
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  validate:
+    name: Validate shell scripts
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Syntax check (bash -n)
+        run: |
+          bash -n install.sh
+          bash -n ingress-heal/swarm-ingress-heal.sh
+
+      - name: ShellCheck
+        run: shellcheck install.sh ingress-heal/swarm-ingress-heal.sh
