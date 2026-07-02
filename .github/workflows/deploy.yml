@@ -22,3 +22,49 @@ jobs:
 
       - name: ShellCheck
         run: shellcheck install.sh ingress-heal/swarm-ingress-heal.sh
+
+  deploy:
+    name: Deploy to prod host
+    needs: [validate]
+    if: github.ref == 'refs/heads/main'
+    runs-on: Ivy
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Deploy and verify
+        env:
+          DEPLOY_USER: ${{ vars.PROD_DEPLOY_SSH_USER }}
+          DEPLOY_HOST: ${{ vars.PROD_DEPLOY_SSH_HOST }}
+          DEPLOY_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+
+          KEYFILE="$RUNNER_TEMP/swarm_infra_deploy_key"
+          printf '%s\n' "$DEPLOY_KEY" > "$KEYFILE"
+          chmod 600 "$KEYFILE"
+          SSH="ssh -i $KEYFILE -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes"
+
+          # Sync the repo to the box. --delete enforces repo==server (no drift);
+          # no git credentials ever land on the box.
+          rsync -az --delete \
+            --exclude '.git' --exclude '.idea' \
+            -e "$SSH" \
+            ./ "$DEPLOY_USER@$DEPLOY_HOST:/opt/swarm-infra/"
+
+          # Re-assert host state. install.sh is idempotent and requires root
+          # (the deploy user is root). Invoked via bash since it isn't +x.
+          $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'bash /opt/swarm-infra/install.sh'
+
+          # Verify: on a healthy box the one-shot heal no-ops, and the timer
+          # must be active for the standing watchdog.
+          $SSH "$DEPLOY_USER@$DEPLOY_HOST" '
+            set -e
+            systemctl start swarm-ingress-heal.service
+            journalctl -u swarm-ingress-heal.service -n 5 --no-pager
+            systemctl is-active --quiet swarm-ingress-heal.timer
+          '
+
+      - name: Remove temp SSH key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/swarm_infra_deploy_key"
