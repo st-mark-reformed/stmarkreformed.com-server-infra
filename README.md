@@ -89,20 +89,3 @@ journalctl -u swarm-ingress-heal.service -b
 ```
 
 ---
-
-## Open infra TODOs
-
-Captured here so they don't live only in chat history:
-
-- **Bind MySQL off `0.0.0.0`.** `smrc_db` publishes `0.0.0.0:3306` to the
-  world; today the only thing protecting it is the Hetzner cloud firewall
-  (22/80/443 only). Bind to the overlay/loopback for defense in depth —
-  one rule shouldn't be the sole gate, especially given the React2Shell
-  history.
-- **Clean shutdowns to reduce heal frequency.** Give Elasticsearch a
-  generous container stop grace and raise docker's `TimeoutStopSec` so
-  scheduled reboots tear down cleanly and stop *triggering* the ingress
-  race. Doesn't help power loss (nothing does) — the heal stays the real
-  protection — but it cuts how often it has to fire.
-- **Codify the rest of provisioning here** as it gets touched: swarm init,
-  the Hetzner firewall config (as docs-as-code), and `daemon.json`.
