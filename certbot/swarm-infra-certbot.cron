@@ -1,0 +1,6 @@
+# Managed by swarm-infra (github: stmarkreformed.com-server-infra). Do not edit here.
+# Installed to /etc/cron.d/swarm-infra-certbot by install.sh.
+#
+# certbot renewal (dockerized), then copy renewed live certs into Traefik's /certs.
+0 7 * * *  root /root/certbot/renew.sh > /dev/null 2>&1
+0 22 * * * root /root/certbot/copy-certs.sh > /dev/null
