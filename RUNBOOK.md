@@ -18,18 +18,16 @@ Create once (repo-scoped), referenced by the deploy workflow; never committed:
 
 ## On a server rebuild (ordered)
 
-### 1. Enroll Tailscale (before anything else can reach the box)
+### 1. Install + enroll Tailscale (before anything else can reach the box)
 
 The deploy pipeline reaches the box over the tailnet, so the box must be on the
-tailnet first. On the fresh box (Hetzner console or public `ssh`, while `:22` is
-still open):
+tailnet first — and the Hetzner firewall blocks public `:22`, so do this from the
+**Hetzner Cloud console** (web VNC) on the fresh box:
 
 ```bash
-tailscale up
+curl -fsSL https://tailscale.com/install.sh | sh   # adds the repo + installs
+tailscale up                                        # interactive browser auth
 ```
-
-Authenticate interactively in the browser. No stored key/secret. Confirm the
-tailnet IP matches `vars.PROD_DEPLOY_SSH_HOST` (currently `100.82.195.58`).
 
 ### 2. Restore certs from backup (primary path)
 
@@ -47,55 +45,10 @@ onto the box:
 rsync -a <backup-path>/certbot/ root@100.82.195.58:/root/certbot/
 ```
 
-Then run `install.sh` (Traefik stack, cron, scripts, dirs). Because
-`copied-certs/` came back with the restore, Traefik serves the certs the moment
-the stack is up — nothing else to do. (If a backup ever held only
-`etc/letsencrypt/`, run `/root/certbot/copy-certs.sh` once to repopulate
-`copied-certs/`.)
+Then deploy this repo to the new server which runs `install.sh`
+(Traefik stack, cron, scripts, dirs). Because `copied-certs/` came back with the
+restore, Traefik serves the certs the moment the stack is up — nothing else to
+do.
 
 > `install.sh` runs `docker stack deploy`, so Docker + an initialized swarm must
 > already exist first (base provisioning — Pass 2, not yet codified).
-
-### 2b. Fallback — issue fresh (no backup, or a brand-new domain)
-
-Only when there's no usable backup. Issues against Let's Encrypt via the
-dockerized certbot (webroot / HTTP-01).
-
-> ⚠️ **Challenge-serving path is not in this repo.** HTTP-01 webroot validation
-> needs `http://<domain>/.well-known/acme-challenge/` to serve files under
-> `/root/certbot/var/www/letsencrypt`. That path is served by the **app stack**
-> (confirmed) — it must be up first, or issuance fails. Tracked as a deferred
-> decoupling TODO (README / plan).
-
-DNS for each domain must resolve to the box and `:80` be reachable. Key types
-match the live renewal configs:
-
-```bash
-# www + apex (RSA)
-docker run --rm \
-  -v "/root/certbot/var/www/letsencrypt:/var/www/letsencrypt" \
-  -v "/root/certbot/etc/letsencrypt:/etc/letsencrypt" \
-  certbot/certbot certonly --webroot -w /var/www/letsencrypt \
-  --key-type rsa -d www.stmarkreformed.com -d stmarkreformed.com
-
-# api (ECDSA)
-docker run --rm \
-  -v "/root/certbot/var/www/letsencrypt:/var/www/letsencrypt" \
-  -v "/root/certbot/etc/letsencrypt:/etc/letsencrypt" \
-  certbot/certbot certonly --webroot -w /var/www/letsencrypt \
-  --key-type ecdsa -d api.stmarkreformed.com
-
-# auth (ECDSA)
-docker run --rm \
-  -v "/root/certbot/var/www/letsencrypt:/var/www/letsencrypt" \
-  -v "/root/certbot/etc/letsencrypt:/etc/letsencrypt" \
-  certbot/certbot certonly --webroot -w /var/www/letsencrypt \
-  --key-type ecdsa -d auth.stmarkreformed.com
-```
-
-Then publish to Traefik and (re)deploy ingress:
-
-```bash
-/root/certbot/copy-certs.sh
-docker stack deploy --compose-file /root/swarm/traefik/docker-compose.traefik.yml --prune traefik
-```

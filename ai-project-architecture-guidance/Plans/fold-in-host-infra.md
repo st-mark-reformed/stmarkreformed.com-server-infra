@@ -57,12 +57,12 @@ it's **one coupled ingress+TLS story plus base provisioning**:
 Even though we'll implement incrementally, the correct bring-up order for a
 from-scratch box is:
 
-1. **Base provisioning** — docker + compose plugin, `docker swarm init`,
-   tailscale (+ enroll), git, htop.
+0. **Tailscale (manual, pre-pipeline)** — install + `tailscale up` from the Hetzner
+   console, so the Ivy runner can reach the box. Not codified (RUNBOOK step 1).
+1. **Base provisioning** — docker + compose plugin, `docker swarm init`, git, htop.
 2. **Overlay networks** — `traefik` overlay (others are stack-created).
-3. **certbot dirs + initial cert issuance** (manual runbook: DNS must resolve to
-   the box, :80 reachable for webroot; LE rate limits mean this is *not*
-   auto-run by `install.sh`).
+3. **certbot certs** — restore `/root/certbot/` from the Ivy backup (primary), or
+   issue fresh (fallback). Manual runbook; not auto-run by `install.sh`.
 4. **Traefik stack deploy** — now that `/certs` has real files.
 5. **App stack deploy** — app repo's job, not this one.
 6. **Cron + ingress-heal** — renewals, copy-certs, reboot, prune, disk monitor;
@@ -166,28 +166,24 @@ drop-ins are the sole source of truth.
 ### Component D — Base provisioning  → `bootstrap/`
 
 Deltas over the stock Ubuntu 24.04 cloud image (rest of `apt-mark showmanual` is
-stock): **docker-ce + docker-compose-plugin, tailscale, git, htop.** Plus the
-swarm itself.
+stock): **docker-ce + docker-compose-plugin, git, htop.** Plus the swarm itself.
+(**Tailscale is deliberately excluded** — see below.)
 
 **`install.sh` stanza (guarded/idempotent):**
 - Install docker from the official repo if absent; enable the daemon.
 - `docker info` → if `Swarm: inactive`, `docker swarm init` (single-node).
-- Install tailscale from the official repo if absent.
 - Ensure `git`, `htop`.
 
 **Decisions:**
-- **Tailscale enrollment is NOT codified — it's a documented manual runbook
-  step.** Rationale: enrollment has a bootstrap paradox — the normal deploy
-  reaches the box *over the tailnet* (Ivy runner, `PROD_DEPLOY_SSH_HOST` = tailnet
-  IP), so the pipeline can't be what puts the box *on* the tailnet. Automating it
-  means an off-tailnet bootstrap path (public-IP runner or cloud-init) plus
-  auth-key rotation — machinery that fights the pipeline for a once-per-rebuild
-  action. Decision: on a rebuild the human runs `tailscale up` by hand (interactive
-  auth; no stored key/secret needed). Capture it in **`RUNBOOK.md`** as the first
-  step, before the pipeline can reach the box. Sequences with hardening: boot with :22 open → `tailscale up` →
-  then close public :22.
-  - `install.sh`'s bootstrap stanza can still *verify* Tailscale is up (fail loud
-    if not) rather than enroll it.
+- **Tailscale is entirely manual (install *and* enroll) — not in this component.**
+  Bootstrap paradox: the pipeline reaches the box *over the tailnet* (Ivy runner,
+  `PROD_DEPLOY_SSH_HOST` = tailnet IP), so by the time `install.sh` runs the box is
+  already on the tailnet — codifying "install/enroll tailscale" in it is pointless
+  (it can only run after tailscale is already up). So both the package install
+  (repo + apt) and `tailscale up` (interactive auth, no stored secret) live wholly
+  in **`RUNBOOK.md` step 1**, before the pipeline can reach the box. `install.sh`'s
+  bootstrap stanza may still *verify* tailscale is up and fail loud, but never
+  install/enroll it.
 - Docker **version skew** noted on the live box (engine 28.1.1 vs CLI 27.5.1);
   bootstrap should install a consistent pair.
 - This is foundational but the most "standard" — lower risk to sequence **after**
@@ -206,20 +202,24 @@ Cronitor account token** as `renew.sh` (`3bd3a42c…`, monitor path `ei7pc9` vs
 the injected-config pattern avoids — both source the shared
 `/etc/swarm-infra/cronitor.env` (see Component B's decided direction).
 
-### Component F — Hardening  (separate, deliberate track)
+### Component F — Hardening  (small; the perimeter is already locked)
 
-Not "capture what's running" — behavior changes. Surfaced by the inventory:
-- **MySQL `0.0.0.0:3306`.** The publish lives in the **app repo**
-  (`smrc_db` in `docker-compose.prod.yml`), so the fix is **cross-repo**, not
-  here. Track it, but the change is in `stmarkreformed.com`.
-- **SSH `0.0.0.0:22`, `/etc/ssh/sshd_config.d/` empty** → password auth at
-  Ubuntu default (enabled). Codifiable here as a `hardening/` component shipping
-  `/etc/ssh/sshd_config.d/10-swarm-infra.conf` (`PasswordAuthentication no`,
-  `PermitRootLogin prohibit-password`). **Sequence carefully** — deploy runs over
-  the tailnet (Ivy → Tailscale SSH), so also removing public :22 at the Hetzner
-  cloud firewall is safe *for deploy*, but verify Tailscale SSH works first to
-  avoid lockout. The Hetzner FW itself is external (not codifiable in-repo beyond
-  documentation).
+The network perimeter is **already tight** (confirmed with the operator, not just
+the host `ss` output, which can't see the cloud firewall): the Hetzner cloud
+firewall allows inbound **`:80/:443` only** — `:22` and `:3306` are **not**
+publicly reachable — and egress is limited to `:80/:443/:993/:587`. So the earlier
+"gate `:22` behind Tailscale" item is **effectively already done**, and MySQL's
+`0.0.0.0:3306` publish is **firewall-shielded** (binding it to the overlay is
+still nice defense-in-depth, but it's **app-repo** (`smrc_db`) and low urgency).
+
+One thing left that's codifiable here and worth doing:
+- **sshd drop-in — disable password auth.** `/etc/ssh/sshd_config.d/` is empty, so
+  password auth sits at the Ubuntu default (enabled). sshd still listens and
+  answers over the tailnet, so key-only is good defense-in-depth even behind the
+  firewall. Ship `/etc/ssh/sshd_config.d/10-swarm-infra.conf`
+  (`PasswordAuthentication no`, `PermitRootLogin prohibit-password`) + reload sshd.
+  Low lockout risk — the operator's personal key is already in
+  `root`'s `authorized_keys`. This is the whole of Pass 3.
 
 ---
 
@@ -229,10 +229,11 @@ Not "capture what's running" — behavior changes. Surfaced by the inventory:
    coupled, lands next to `ingress-heal/` to complete the ingress story.
    Includes the follow-up dump for E's `disk-space.sh` so the maintenance cron
    is complete.
-2. **Pass 2 — Base provisioning (D):** makes a bare box reach the point where
-   Pass 1 can run; mostly standard, lower drift risk.
-3. **Pass 3 — Hardening (F):** deliberate, with lockout-safety checks; MySQL bind
-   handed to the app repo.
+2. **Pass 2 — Base provisioning (D):** docker + compose plugin, `swarm init`, git,
+   htop — makes a bare box reach the point where Pass 1 can run. Tailscale is
+   manual (RUNBOOK step 1), not codified here.
+3. **Pass 3 — Hardening (F):** just the sshd drop-in (disable password auth). The
+   firewall perimeter is already locked; MySQL bind is app-repo, low urgency.
 
 Each pass: new subdir(s) + `install.sh` stanza + `bash -n`/`shellcheck` + push to
 `main` (validate → deploy on Ivy → verify). Same pipeline, no workflow edits.

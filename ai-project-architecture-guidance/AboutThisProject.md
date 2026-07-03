@@ -1,7 +1,8 @@
 # CLAUDE.md — swarm-infra
 
-Project context for Claude Code. Read `README.md` for the full ingress
-incident write-up; this file is the operating brief.
+Project context for Claude Code. Read `ingress-heal/README.md` for the full
+ingress incident write-up and `README.md` for the component index; this file
+is the operating brief.
 
 ## What this repo is
 
@@ -15,8 +16,9 @@ here as code, so a server rebuild or migration can't silently drop it.
 Heuristic — if you're about to hand the user a manual "run this on the
 box" step, the real deliverable is usually to **codify it here** instead.
 
-Currently one component (`ingress-heal/`); more host infra will be folded
-in over time (see README TODOs).
+Components so far: `ingress-heal/`, `traefik/`, `certbot/`, `maintenance/`
+(Pass 1 shipped). Base provisioning and an sshd hardening drop-in remain
+(see README TODOs).
 
 ## Golden rules
 
@@ -38,9 +40,10 @@ in over time (see README TODOs).
 - Stack (approx): traefik + traefik-socket-proxy; web / auth / api
   (+ api schedule-runner, queue-consumer); elasticsearch 7.14;
   valkey (redis); mysql (`smrc_db`).
-- **Hetzner cloud firewall** allows only inbound 22 / 80 / 443.
-  **Tailscale** runs on the host (CGNAT `100.64.0.0/10`). Images are
-  **private** on ghcr.io.
+- **Hetzner cloud firewall** allows only inbound 80 / 443 (SSH :22 is **not**
+  public — reach the box over Tailscale only); egress is limited to
+  80 / 443 / 993 / 587. **Tailscale** runs on the host (CGNAT `100.64.0.0/10`).
+  Images are **private** on ghcr.io.
 - Local dev machine is macOS, fish shell; user edits with vi on the server;
   server access is as root. You are never to try to connect to the server.
 
@@ -51,8 +54,10 @@ in over time (see README TODOs).
 - **Known open risk:** `smrc_db` publishes `0.0.0.0:3306` — only the
   Hetzner firewall stands between MySQL and the internet. Bind to
   overlay/loopback (tracked in README TODOs).
-- Gating SSH (:22) behind Tailscale is an outstanding hardening item —
-  relevant to the GHA deploy design below; don't widen the attack surface.
+- SSH (:22) is already gated — the Hetzner FW blocks it publicly, so SSH is
+  Tailscale-only. Remaining SSH hardening: disable password auth via an
+  `/etc/ssh/sshd_config.d/` drop-in (root-only, key-based). Don't widen the
+  attack surface.
 - Never hardcode secrets or commit keys. The human creates any credentials
   in GitHub / on the host; the workflow references secrets by name only.
 
