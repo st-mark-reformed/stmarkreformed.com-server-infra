@@ -27,8 +27,11 @@ copied-certs}` directory tree exists. It does **not** issue certs.
 **not** in this repo — a rebuilt box re-issues them. Domains/key types:
 `www` + apex `stmarkreformed.com` (RSA); `api`, `auth` (ECDSA).
 
-## Initial issuance (fresh box)
+## Rebuild: restore, don't re-issue
 
-`install.sh` deliberately does not auto-issue (LE rate limits; needs DNS + a
-reachable HTTP-01 challenge path). The one-time `certbot certonly` commands for a
-rebuild live in the top-level [`RUNBOOK.md`](../RUNBOOK.md).
+`install.sh` deliberately does not issue certs. On a rebuild the normal path is to
+**restore `/root/certbot/` from the automated Ivy backup** — certs (incl.
+`copied-certs/`) come back in place and Traefik serves them once the stack is up.
+Fresh `certbot certonly` issuance is only a fallback (no backup / new domain) and
+depends on the app-stack HTTP-01 challenge path. Both procedures live in the
+top-level [`RUNBOOK.md`](../RUNBOOK.md).
