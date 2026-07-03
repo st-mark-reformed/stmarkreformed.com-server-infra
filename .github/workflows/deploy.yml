@@ -19,9 +19,18 @@ jobs:
         run: |
           bash -n install.sh
           bash -n ingress-heal/swarm-ingress-heal.sh
+          bash -n traefik/run.sh
+          bash -n traefik/list.sh
+          bash -n certbot/renew.sh
+          bash -n certbot/copy-certs.sh
+          sh -n maintenance/disk-space.sh
 
       - name: ShellCheck
-        run: shellcheck install.sh ingress-heal/swarm-ingress-heal.sh
+        run: |
+          shellcheck install.sh ingress-heal/swarm-ingress-heal.sh \
+            traefik/run.sh traefik/list.sh \
+            certbot/renew.sh certbot/copy-certs.sh \
+            maintenance/disk-space.sh
 
   deploy:
     name: Deploy to prod host
@@ -37,6 +46,7 @@ jobs:
           DEPLOY_USER: ${{ vars.PROD_DEPLOY_SSH_USER }}
           DEPLOY_HOST: ${{ vars.PROD_DEPLOY_SSH_HOST }}
           DEPLOY_KEY: ${{ secrets.PROD_DEPLOY_SSH_PRIVATE_KEY }}
+          CRONITOR_URL: ${{ secrets.CRONITOR_TELEMETRY_URL }}
         run: |
           set -euo pipefail
 
@@ -49,6 +59,16 @@ jobs:
 
           echo "== connectivity check: $DEPLOY_USER@$DEPLOY_HOST =="
           $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'echo "connected as $(whoami) on $(hostname)"'
+
+          # Inject the Cronitor telemetry URL (Actions secret) into a box-local
+          # env file that certbot renew.sh + disk-space.sh source. Piped over ssh
+          # stdin via the printf builtin, so the value never appears in any process
+          # argv; umask 077 -> mode 600. Empty secret writes an empty value and the
+          # scripts simply skip their pings.
+          echo "== write /etc/swarm-infra/cronitor.env =="
+          printf 'CRONITOR_URL=%s\n' "$CRONITOR_URL" | \
+            $SSH "$DEPLOY_USER@$DEPLOY_HOST" \
+              'install -d -m 0755 /etc/swarm-infra && umask 077 && cat > /etc/swarm-infra/cronitor.env'
 
           # Sync the repo to the box. --delete enforces repo==server (no drift);
           # no git credentials ever land on the box.
