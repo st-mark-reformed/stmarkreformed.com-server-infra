@@ -1,0 +1,89 @@
+version: '3.8'
+
+networks:
+  # Default Docker network to use for connections to all containers
+  # Reference as 'traefik' in other stacks so services can communicate with Traefik
+  # @see https://doc.traefik.io/traefik/providers/docker/#network
+  traefik:
+    external: true
+  # Solely for connecting to the limited-access Docker socket
+  socket-access:
+    internal: true
+
+services:
+  traefik:
+    deploy:
+      placement:
+        constraints:
+          - node.role == manager
+      labels:
+        # Traefik config
+        - traefik.enable=true
+
+        # Set up global middleware
+        - traefik.http.middlewares.https-redirect.redirectscheme.scheme=https
+        - traefik.http.middlewares.https-redirect.redirectscheme.permanent=true
+
+        ## Enable Dashboard access ##
+        # Dashboard redirect to https
+        - traefik.http.routers.traefik_insecure.entrypoints=web
+        - traefik.http.routers.traefik_insecure.rule=Host(`traefik.smrc-hetzner-docker.buzzingpixel.com`)
+
+        - traefik.http.routers.traefik_insecure.service=api@internal
+        - traefik.http.services.traefik_insecure.loadbalancer.server.port=8080
+
+        # - traefik.http.routers.traefik_insecure.middlewares=https-redirect
+        # Dashboard secure
+        # - traefik.http.routers.traefik_secure.entrypoints=websecure
+        # - traefik.http.routers.traefik_secure.tls=true
+        # - traefik.http.routers.traefik_secure.rule=Host(`traefik.smrc-hetzner-docker.buzzingpixel.com`)
+        # - traefik.http.routers.traefik_secure.service=api@internal
+        # - traefik.http.services.traefik_secure.loadbalancer.server.port=8080
+    image: traefik:2.11.24
+    depends_on:
+      - socket-proxy
+    networks:
+      - traefik
+      - socket-access
+    ports:
+      - target: 80
+        published: 80
+        mode: host
+      - target: 443
+        published: 443
+        mode: host
+    command:
+      - --entrypoints.web.address=:80
+      - --entrypoints.websecure.address=:443
+      - --providers.docker
+      - --providers.docker.endpoint=tcp://socket-proxy:2375
+      - --providers.docker.exposedbydefault=false
+      - --providers.docker.swarmmode
+      - --providers.docker.network=traefik
+      - --providers.file.filename=docker-traefik-conf.yml
+      - --api
+      - --accesslog
+      - --log
+    volumes:
+      - /root/certbot/copied-certs:/certs
+      - /root/swarm/traefik/docker-traefik-conf.yml:/docker-traefik-conf.yml
+
+  # Protects against the potential for privilege escalation by limiting API access to the Docker socket
+  socket-proxy:
+    deploy:
+      replicas: 1
+      placement:
+        constraints:
+          - node.role == manager
+    image: tecnativa/docker-socket-proxy:0.1
+    environment:
+      CONTAINERS: 1
+      NETWORKS: 1
+      SERVICES: 1
+      TASKS: 1
+    networks:
+      - socket-access
+    ports:
+      - 2375
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro

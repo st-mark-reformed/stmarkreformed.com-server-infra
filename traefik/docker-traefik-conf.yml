@@ -1,0 +1,19 @@
+tls:
+  options:
+    default:
+      minVersion: VersionTLS12
+      sniStrict: true
+      cipherSuites:
+        - TLS_ECDHE_ECDSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_RSA_WITH_AES_256_GCM_SHA384
+        - TLS_ECDHE_ECDSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_RSA_WITH_AES_128_GCM_SHA256
+        - TLS_ECDHE_ECDSA_WITH_CHACHA20_POLY1305
+        - TLS_ECDHE_RSA_WITH_CHACHA20_POLY1305
+  certificates:
+    - certFile: /certs/www.stmarkreformed.com.cert
+      keyFile: /certs/www.stmarkreformed.com.key
+    - certFile: /certs/api.stmarkreformed.com.cert
+      keyFile: /certs/api.stmarkreformed.com.key
+    - certFile: /certs/auth.stmarkreformed.com.cert
+      keyFile: /certs/auth.stmarkreformed.com.key
