@@ -109,6 +109,11 @@ deploy pipeline. Full breakdown, sequencing, and open decisions:
 - **Base provisioning** — docker + compose plugin, `docker swarm init`,
   tailscale, git, htop.
 - **Host scripts** — `/root/scripts/disk-space.sh` (disk-usage Cronitor heartbeat).
+- **Decouple the cert HTTP-01 challenge from the app stack** *(deferred)* — the
+  webroot `/.well-known/acme-challenge` path is currently served by the **app
+  stack**, so cert issuance/renewal is coupled to app deploys and a from-scratch
+  TLS bootstrap isn't self-contained. Move/codify that serving path (cross-repo)
+  so ingress TLS stands on its own.
 
 **Hardening (deliberate track):**
 

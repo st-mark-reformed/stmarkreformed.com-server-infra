@@ -248,6 +248,15 @@ deploy silently changes running behavior.
 - App stack (`smrc`) and the `smrc_db` 3306 bind — **app repo**.
 - Hetzner cloud firewall rules — external console; document, don't codify.
 - LE certs, account keys, `copied-certs` — runtime state, regenerated.
+- **Deferred: cert HTTP-01 challenge path.** Confirmed the webroot
+  `/.well-known/acme-challenge` is served by the **app stack**, so issuance/renewal
+  is coupled to app deploys and a from-scratch TLS bootstrap isn't self-contained.
+  Decoupling/codifying it (cross-repo) is a deliberate later task — renewals work
+  today, so this is not blocking. Flagged in `RUNBOOK.md` step 2b.
+- **Cert backup runs on Ivy**, not the swarm host: the automated job backs up all
+  of `/root/certbot/` to a volume on the self-hosted runner. It's Ivy's config
+  (out of this repo's swarm-host scope) but it's the **linchpin of the RUNBOOK
+  restore path** — worth codifying wherever Ivy's setup lives.
 
 ## Open questions to resolve before writing code
 
