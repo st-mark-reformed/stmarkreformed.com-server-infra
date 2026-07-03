@@ -1,8 +1,10 @@
 # Plan: Fold the hand-built host infra into this repo
 
-> **Status: 📋 Planned (2026-07-03) — decisions resolved, no code written yet.**
-> All five open questions are settled (see the struck-through "Open questions" at
-> the end); Pass 1 (Traefik + certbot + cron) is ready to implement. Scope
+> **Status: 🚧 In progress (2026-07-03).** All five open questions resolved.
+> **Pass 1 (Traefik + certbot + cron + maintenance) is ✅ shipped and verified**
+> — pushed to `main`, deployed on Ivy, `ingress healthy; nothing to do`, disk
+> cron firing, cron cutover done. **Remaining: Pass 2 (base provisioning) and
+> Pass 3 (hardening)**, plus the deferred cert-challenge decoupling. Scope
 > derived from a read-only inventory of the live box (`docker …`, `/root/swarm`,
 > `/root/certbot`, cron, systemd, firewall, sshd). This document maps what's
 > running to a set of codifiable components and sequences the work. It reuses
