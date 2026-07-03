@@ -89,3 +89,34 @@ journalctl -u swarm-ingress-heal.service -b
 ```
 
 ---
+
+## Open infra TODOs
+
+Host state still living only on the box, queued to be folded in via the same
+deploy pipeline. Full breakdown, sequencing, and open decisions:
+[`ai-project-architecture-guidance/Plans/fold-in-host-infra.md`](ai-project-architecture-guidance/Plans/fold-in-host-infra.md).
+
+**Codify (this repo):**
+
+- **Traefik ingress stack** (`/root/swarm/traefik/`) — compose + file-provider
+  TLS config; Traefik terminates TLS from files, not ACME.
+- **certbot TLS** (`/root/certbot/`) — dockerized certbot (webroot) `renew.sh` +
+  `copy-certs.sh` that feed Traefik's `/certs`; scripts + issuance runbook only,
+  never the cert/account key material.
+- **Cron** — weekly reboot (the reason `ingress-heal` exists), certbot
+  renew/copy, weekly `docker system prune`, disk-space monitor. Likely as
+  per-component `/etc/cron.d` drop-ins.
+- **Base provisioning** — docker + compose plugin, `docker swarm init`,
+  tailscale, git, htop.
+- **Host scripts** — `/root/scripts/disk-space.sh` (disk-usage Cronitor heartbeat).
+
+**Hardening (deliberate track):**
+
+- **SSH** — `/etc/ssh/sshd_config.d/` is empty, so password auth is at the
+  Ubuntu default (enabled); add a drop-in (`PasswordAuthentication no`,
+  `PermitRootLogin prohibit-password`) and gate public `:22` behind Tailscale.
+- **MySQL `0.0.0.0:3306`** — the publish is in the **app repo** (`smrc_db`), so
+  the bind-to-overlay fix is cross-repo, not here.
+- Hetzner cloud firewall rules are external (document, not codified).
+
+---
