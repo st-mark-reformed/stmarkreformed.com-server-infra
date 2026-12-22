@@ -19,6 +19,7 @@ jobs:
         run: |
           bash -n install.sh
           bash -n ingress-heal/swarm-ingress-heal.sh
+          bash -n service-heal/swarm-service-heal.sh
           bash -n traefik/run.sh
           bash -n traefik/list.sh
           bash -n certbot/renew.sh
@@ -28,6 +29,7 @@ jobs:
       - name: ShellCheck
         run: |
           shellcheck install.sh ingress-heal/swarm-ingress-heal.sh \
+            service-heal/swarm-service-heal.sh \
             traefik/run.sh traefik/list.sh \
             certbot/renew.sh certbot/copy-certs.sh \
             maintenance/disk-space.sh
@@ -83,13 +85,16 @@ jobs:
           echo "== install.sh =="
           $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'bash /opt/swarm-infra/install.sh'
 
-          # Verify: on a healthy box the one-shot heal no-ops, and the timer
-          # must be active for the standing watchdog.
+          # Verify: on a healthy box the one-shot heals no-op, and the timers
+          # must be active for the standing watchdogs.
           $SSH "$DEPLOY_USER@$DEPLOY_HOST" '
             set -e
             systemctl start swarm-ingress-heal.service
             journalctl -u swarm-ingress-heal.service -n 5 --no-pager
             systemctl is-active --quiet swarm-ingress-heal.timer
+            systemctl start swarm-service-heal.service
+            journalctl -u swarm-service-heal.service -n 5 --no-pager
+            systemctl is-active --quiet swarm-service-heal.timer
           '
 
       - name: Remove temp SSH key

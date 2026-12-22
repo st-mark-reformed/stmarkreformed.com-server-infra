@@ -1,7 +1,8 @@
 # Managed by swarm-infra (github: stmarkreformed.com-server-infra). Do not edit here.
 # Installed to /etc/cron.d/swarm-infra-maintenance by install.sh.
 #
-# Weekly reboot (Sun 03:00); swarm-ingress-heal re-publishes ingress after boot.
+# Weekly reboot (Sun 03:00); swarm-ingress-heal re-publishes ingress after boot,
+# and swarm-service-heal restarts services that came up without a network.
 0 3 * * 0  root shutdown -r +5 > /dev/null
 # Disk-space monitor / Cronitor heartbeat, every 5 minutes.
 */5 * * * * root /root/scripts/disk-space.sh > /dev/null 2>&1

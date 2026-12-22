@@ -13,14 +13,20 @@ fi
 
 SRC_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 HEAL="$SRC_DIR/ingress-heal"
+SERVICE_HEAL="$SRC_DIR/service-heal"
 
 # --- ingress heal: self-healing for swarm ingress port publication ---
 install -m 0755 "$HEAL/swarm-ingress-heal.sh"      /usr/local/bin/swarm-ingress-heal.sh
 install -m 0644 "$HEAL/swarm-ingress-heal.service" /etc/systemd/system/swarm-ingress-heal.service
 install -m 0644 "$HEAL/swarm-ingress-heal.timer"   /etc/systemd/system/swarm-ingress-heal.timer
 
+# --- service heal: restarts services whose container lost its network at boot ---
+install -m 0755 "$SERVICE_HEAL/swarm-service-heal.sh"      /usr/local/bin/swarm-service-heal.sh
+install -m 0644 "$SERVICE_HEAL/swarm-service-heal.service" /etc/systemd/system/swarm-service-heal.service
+install -m 0644 "$SERVICE_HEAL/swarm-service-heal.timer"   /etc/systemd/system/swarm-service-heal.timer
+
 systemctl daemon-reload
-systemctl enable --now swarm-ingress-heal.timer
+systemctl enable --now swarm-ingress-heal.timer swarm-service-heal.timer
 
 # Shared config dir for deploy-injected secrets (e.g. cronitor.env). The deploy
 # writes the file contents from an Actions secret; this only ensures the dir, so
@@ -53,8 +59,8 @@ install -m 0755 "$MAINT/disk-space.sh"                   /root/scripts/disk-spac
 install -m 0644 "$MAINT/swarm-infra-maintenance.cron"    /etc/cron.d/swarm-infra-maintenance
 
 echo
-echo "Installed. Timer:"
-systemctl list-timers swarm-ingress-heal.timer --no-pager || true
+echo "Installed. Timers:"
+systemctl list-timers swarm-ingress-heal.timer swarm-service-heal.timer --no-pager || true
 echo
 echo "Traefik stack:"
 docker stack services traefik || true

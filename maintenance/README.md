@@ -13,7 +13,8 @@ drop-in plus the disk monitor script. `install.sh` places the script at
   exits quietly.
 - `swarm-infra-maintenance.cron` → `/etc/cron.d/swarm-infra-maintenance`:
   - **Sun 03:00** — weekly reboot. [`ingress-heal`](../ingress-heal) re-publishes
-    ingress after the boot.
+    ingress after the boot, and [`service-heal`](../service-heal) restarts services
+    that came up without a network.
   - **`*/5`** — disk-space monitor.
   - **Sun 01:00** — `docker system prune --all --force`.
 

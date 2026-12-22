@@ -1,0 +1,9 @@
+[Unit]
+Description=Heal Docker Swarm services running without a network
+After=docker.service
+Requires=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/swarm-service-heal.sh
+TimeoutStartSec=1800

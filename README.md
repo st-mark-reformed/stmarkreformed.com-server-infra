@@ -14,6 +14,8 @@ Each component is a subdirectory with its own README:
 - **[`ingress-heal/`](ingress-heal/README.md)** — systemd timer that re-publishes
   Traefik's swarm ingress ports after a reboot (they don't reliably rewire on boot).
   This is the incident that started the repo.
+- **[`service-heal/`](service-heal/README.md)** — systemd timer that restarts any
+  swarm service whose container came up without a network after a reboot.
 - **[`traefik/`](traefik/README.md)** — the ingress stack: Traefik (TLS terminated
   from files) + a least-privilege Docker socket-proxy. Publishes :80/:443.
 - **[`certbot/`](certbot/README.md)** — dockerized Let's Encrypt renew + copy that
