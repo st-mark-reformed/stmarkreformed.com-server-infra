@@ -39,6 +39,7 @@ jobs:
     needs: [validate]
     if: github.ref == 'refs/heads/main'
     runs-on: Ivy
+    timeout-minutes: 15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -57,7 +58,11 @@ jobs:
           chmod 600 "$KEYFILE"
           # BatchMode: never block on a password/passphrase prompt (fail fast).
           # ConnectTimeout: a stuck TCP connect errors in 15s instead of hanging.
-          SSH="ssh -i $KEYFILE -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15"
+          # -F none + UserKnownHostsFile: stay out of ~/.ssh. On Ivy it links into
+          # iCloud Drive, where macOS can block the runner's ssh forever on open(),
+          # before ConnectTimeout applies.
+          KNOWN_HOSTS="$HOME/.swarm-infra-known-hosts"
+          SSH="ssh -F none -i $KEYFILE -o UserKnownHostsFile=$KNOWN_HOSTS -o StrictHostKeyChecking=accept-new -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15"
 
           echo "== connectivity check: $DEPLOY_USER@$DEPLOY_HOST =="
           $SSH "$DEPLOY_USER@$DEPLOY_HOST" 'echo "connected as $(whoami) on $(hostname)"'
